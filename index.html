@@ -1,0 +1,341 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pick UR Luck</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="game-container">
+
+</body>
+</div>
+
+<div class="game-container">
+  <div class="layout">
+    <div class="left-panel">
+      <!-- put ALL the left side game content here -->
+    </div>
+
+    <div class="right-panel">
+      <!-- put Dealer panel + credits + dice + New Game here -->
+    </div>
+  </div>
+</div>
+
+  <header class="topbar">
+    <div class="brand"
+
+   <div class="logo">🎲</div>
+      <div>
+        <div class="title">Pick UR Luck</div>
+        <div class="sub">Dealer shakes & lifts the cup</div>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div class="hudBox">
+        <div class="hudLabel">Credits</div>
+        <div class="hudValue" id="credits">300</div>
+      </div>
+      <div class="hudBox">
+        <div class="hudLabel">Bet</div>
+        <div class="hudValue" id="bet">0</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="tableWrap">
+    <section class="table">
+      <div class="dealerRow">
+        <div class="dealerCard">
+          <div class="dealerTitle">Dealer (Chip Runner)</div>
+          <div class="dealerSub">Only dealer shakes & lifts the cup</div>
+
+          <div class="cupArea">
+            <div class="cup">🥤</div>
+            <div class="dice">
+              <div class="die" id="die1">?</div>
+              <div class="die" id="die2">?</div>
+              <div class="die" id="die3">?</div>
+            </div>
+          </div>
+
+          <div class="dealerBtns">
+            <button class="btn" id="shakeBtn">Shake Cup</button>
+            <button class="btn secondary" id="liftBtn">Lift Cup</button>
+          </div>
+
+          <div class="status" id="status">Status: Waiting…</div>
+        </div>
+      </div>
+
+      <div class="bettingRow">
+        <div class="betPanel">
+          <div class="panelTitle">Pick your numbers (1–6)</div>
+          <div class="numbers">
+            <button class="numCard" data-n="1">1</button>
+            <button class="numCard" data-n="2">2</button>
+            <button class="numCard" data-n="3">3</button>
+            <button class="numCard" data-n="4">4</button>
+            <button class="numCard" data-n="5">5</button>
+            <button class="numCard" data-n="6">6</button>
+          </div>
+
+          <div class="betControls">
+            <button class="chip" data-chip="5">+5</button>
+            <button class="chip" data-chip="10">+10</button>
+            <button class="chip" data-chip="25">+25</button>
+            <button class="chip danger" id="clearBtn">Clear</button>
+          </div>
+
+          <div class="selected">
+            <div class="selectedLabel">Selected numbers:</div>
+            <div class="selectedList" id="selectedList">None</div>
+          </div>
+
+          <div class="note">
+            Next: real dice roll + payouts (1×, 2×, 3×).
+          </div>
+        </div>
+
+        <div class="payoutPanel">
+          <div class="panelTitle">Payout Table</div>
+          <div class="payoutTable">
+            <div class="row"><div>1 match</div><div>1× bet</div></div>
+            <div class="row"><div>2 matches</div><div>2× bet</div></div>
+            <div class="row"><div>3 matches</div><div>3× bet</div></div>
+            <div class="row dim"><div>0 matches</div><div>Lose bet</div></div>
+          </div>
+          <div class="tiny">
+            Players pick numbers & bet. Dealer controls the cup.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const selectedList = document.getElementById("selectedList");
+    const betEl = document.getElementById("bet");
+    const creditsEl = document.getElementById("credits");
+
+    const die1El = document.getElementById("die1");
+    const die2El = document.getElementById("die2");
+    const die3El = document.getElementById("die3");
+
+    const shakeBtn = document.getElementById("shakeBtn");
+    const liftBtn  = document.getElementById("liftBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    const selected = new Set();
+    let credits = 300;
+    let bet = 0;
+
+    let roundActive = false;
+    let rolled = false;
+
+    function renderSelected() {
+      selectedList.textContent = selected.size ? [...selected].sort((a,b)=>a-b).join(", ") : "None";
+    }
+
+    function updateHUD() {
+      creditsEl.textContent = credits;
+      betEl.textContent = bet;
+    }
+
+    function resetDice() {
+      die1El.textContent = "?";
+      die2El.textContent = "?";
+      die3El.textContent = "?";
+    }
+
+    function setIdle() {
+      shakeBtn.disabled = false;
+      liftBtn.disabled = true;
+    }
+
+    function setShaken() {
+      shakeBtn.disabled = true;
+      liftBtn.disabled = false;
+    }
+
+    function randDie() {
+      return Math.floor(Math.random() * 6) + 1;
+    }
+
+    function countMatches(rolls, picks) {
+      let m = 0;
+      for (const r of rolls) if (picks.has(r)) m++;
+      return m;
+    }
+
+    document.querySelectorAll(".numCard").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const n = Number(btn.dataset.n);
+        if (selected.has(n)) {
+          selected.delete(n);
+          btn.classList.remove("active");
+        } else {
+          selected.add(n);
+          btn.classList.add("active");
+        }
+        renderSelected();
+      });
+    });
+
+    document.querySelectorAll(".chip[data-chip]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const add = Number(btn.dataset.chip);
+        if (roundActive) return alert("Finish this round first (lift cup), then bet again.");
+        if (credits - add < 0) return alert("Not enough credits for that bet.");
+        bet += add;
+        updateHUD();
+      });
+    });
+
+    clearBtn.addEventListener("click", () => {
+      if (roundActive && !rolled) return alert("Round started. Lift the cup first, then Clear.");
+      selected.clear();
+      document.querySelectorAll(".numCard").forEach(b => b.classList.remove("active"));
+      bet = 0;
+      roundActive = false;
+      rolled = false;
+      resetDice();
+      setIdle();
+      renderSelected();
+      updateHUD();
+      statusEl.textContent = "Status: Cleared. Waiting…";
+    });
+
+    shakeBtn.addEventListener("click", () => {
+      if (selected.size === 0) return alert("Pick at least ONE number (1–6) first.");
+      if (bet <= 0) return alert("Place a bet first (+5 / +10 / +25).");
+      if (credits < bet) return alert("Not enough credits to cover your bet.");
+
+      credits -= bet; // house holds bet
+      updateHUD();
+
+      roundActive = true;
+      rolled = false;
+      resetDice();
+      setShaken();
+      statusEl.textContent = "Status: Shaking cup… Place cup on table…";
+    });
+
+    liftBtn.addEventListener("click", () => {
+      if (!roundActive) return alert("Press Shake Cup first.");
+      if (rolled) return alert("Round already revealed. Press Clear to start again.");
+
+      const rolls = [randDie(), randDie(), randDie()];
+      die1El.textContent = rolls[0];
+      die2El.textContent = rolls[1];
+      die3El.textContent = rolls[2];
+
+      const matches = countMatches(rolls, selected);
+
+      let payout = 0;
+      if (matches === 1) payout = bet * 1;
+      if (matches === 2) payout = bet * 2;
+      if (matches === 3) payout = bet * 3;
+
+      credits += payout;
+      updateHUD();
+
+      rolled = true;
+      setIdle();
+
+      statusEl.textContent =
+        matches === 0
+          ? `Status: No matches. You lost ${bet} credits.`
+          : `Status: ${matches} match(es)! Payout: ${payout} credits.`;
+
+      bet = 0;
+      updateHUD();
+    });
+
+    renderSelected();
+    updateHUD();
+    resetDice();
+    setIdle();
+  </script>
+</body>
+</html>
+
+<div class="dealer-panel">
+
+<div class="dealer-name">🎩 Dealer: Lucky Rose</div>
+
+<div id="dealerMessage" class="dealer-message">
+  Dealer says: Place your bets.
+</div>
+
+<button id="restartBtn" class="dealer-btn">🔄 New Game</button>
+
+<link rel="stylesheet" href="style.css">
+
+
+<div class="game-container">
+  <!-- all your current content stays here -->
+</div>
+
+<div class="section">
+  Credits: <span id="credits">300</span>
+</div>
+
+<div class="dice-area" id="diceResult">? ? ?</div>
+
+
+<div class="layout">
+
+  <div class="left-panel">
+    <!-- ALL your main game content goes here -->
+    <!-- Pick UR Luck text, buttons, numbers, payout table, etc -->
+  </div>
+
+  <div class="right-panel">
+    <!-- Dealer box -->
+    <!-- New Game button -->
+    <!-- Credits -->
+    <!-- Dice area -->
+  </div>
+
+</div>
+
+<div class="number-grid">
+  <!-- buttons 1–6 here -->
+</div>
+
+<div class="number-grid">
+  <!-- your 1–6 buttons go here -->
+</div>
+
+<div id="diceResult" class="dice-area"> 
+</div>
+
+Next: real dice roll + payouts (1x, 2x, 3x).
+
+<div id="roundSummary" class="round-summary">Ready.</div>
+
+<div class="number-grid">
+  <!-- buttons 1,2,3,4,5,6 go here -->
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
